@@ -1,0 +1,166 @@
+{
+  "validated_at": "2026-12-09T12:19:28.831085+00:00",
+  "provider": "yahoo_v8+yfinance",
+  "universe_path": "C:\\Users\\adity\\Aurelius-Github\\data\\universe.json",
+  "universe_sha256": "397514aedb61ca1ff1dd37b57ec5e44ac601f3f85f0721537fc4861827faae05",
+  "counts": {
+    "total_assets": 140,
+    "valid_assets": 140,
+    "invalid_assets": 0,
+    "benchmarks_valid": 11,
+    "benchmarks_total": 11
+  },
+  "by_market": {
+    "US": {
+      "total": 29,
+      "valid": 29,
+      "invalid": 0,
+      "fallback": 0
+    },
+    "India": {
+      "total": 50,
+      "valid": 50,
+      "invalid": 0,
+      "fallback": 0
+    },
+    "Europe": {
+      "total": 24,
+      "valid": 24,
+      "invalid": 0,
+      "fallback": 0
+    },
+    "UK": {
+      "total": 10,
+      "valid": 10,
+      "invalid": 0,
+      "fallback": 0
+    },
+    "Japan": {
+      "total": 12,
+      "valid": 12,
+      "invalid": 0,
+      "fallback": 0
+    },
+    "Canada": {
+      "total": 8,
+      "valid": 8,
+      "invalid": 0,
+      "fallback": 0
+    },
+    "Australia": {
+      "total": 4,
+      "valid": 4,
+      "invalid": 0,
+      "fallback": 0
+    },
+    "Singapore": {
+      "total": 1,
+      "valid": 1,
+      "invalid": 0,
+      "fallback": 0
+    },
+    "Hong Kong": {
+      "total": 1,
+      "valid": 1,
+      "invalid": 0,
+      "fallback": 0
+    },
+    "Crypto": {
+      "total": 1,
+      "valid": 1,
+      "invalid": 0,
+      "fallback": 0
+    }
+  },
+  "invalid_assets": [],
+  "benchmarks": {
+    "^NSEI": {
+      "symbol": "^NSEI",
+      "available": true,
+      "rows": 21,
+      "currency": "INR",
+      "source": "yahoo_v8:query1.finance.yahoo.com",
+      "error": null
+    },
+    "^BSESN": {
+      "symbol": "^BSESN",
+      "available": true,
+      "rows": 21,
+      "currency": "INR",
+      "source": "yahoo_v8:query1.finance.yahoo.com",
+      "error": null
+    },
+    "SPY": {
+      "symbol": "SPY",
+      "available": true,
+      "rows": 21,
+      "currency": "USD",
+      "source": "yahoo_v8:query1.finance.yahoo.com",
+      "error": null
+    },
+    "URTH": {
+      "symbol": "URTH",
+      "available": true,
+      "rows": 21,
+      "currency": "USD",
+      "source": "yahoo_v8:query1.finance.yahoo.com",
+      "error": null
+    },
+    "EFA": {
+      "symbol": "EFA",
+      "available": true,
+      "rows": 21,
+      "currency": "USD",
+      "source": "yahoo_v8:query1.finance.yahoo.com",
+      "error": null
+    },
+    "^STOXX50E": {
+      "symbol": "^STOXX50E",
+      "available": true,
+      "rows": 23,
+      "currency": "EUR",
+      "source": "yahoo_v8:query1.finance.yahoo.com",
+      "error": null
+    },
+    "^FTSE": {
+      "symbol": "^FTSE",
+      "available": true,
+      "rows": 23,
+      "currency": "GBP",
+      "source": "yahoo_v8:query1.finance.yahoo.com",
+      "error": null
+    },
+    "^N225": {
+      "symbol": "^N225",
+      "available": true,
+      "rows": 22,
+      "currency": "JPY",
+      "source": "yahoo_v8:query1.finance.yahoo.com",
+      "error": null
+    },
+    "^GSPTSE": {
+      "symbol": "^GSPTSE",
+      "available": true,
+      "rows": 22,
+      "currency": "CAD",
+      "source": "yahoo_v8:query1.finance.yahoo.com",
+      "error": null
+    },
+    "^AXJO": {
+      "symbol": "^AXJO",
+      "available": true,
+      "rows": 23,
+      "currency": "AUD",
+      "source": "yahoo_v8:query1.finance.yahoo.com",
+      "error": null
+    },
+    "^VIX": {
+      "symbol": "^VIX",
+      "available": true,
+      "rows": 23,
+      "currency": "USD",
+      "source": "yahoo_v8:query1.finance.yahoo.com",
+      "error": null
+    }
+  }
+}

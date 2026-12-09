@@ -9,142 +9,42 @@ python_version: 3.12
 pinned: false
 ---
 
-# Stock Price Movement Predictor
+# Aurelius — Stock Price Movement Predictor
 
-A web application that predicts short-term stock price movement (UP/DOWN) using a Conv1D-Transformer model trained on technical indicators and FinBERT news sentiment.
+A calibrated short-term stock movement predictor (`UP` / `NEUTRAL` / `DOWN`) covering **140 global tickers** across **US, India (NIFTY 50), Europe, UK, Japan, Canada, Australia, Singapore, Hong Kong, and Crypto**, powered by scale-invariant stationary technical & regional benchmark regime features (`SPY`, `^NSEI`, `^STOXX50E`, `^FTSE`, `^N225`, `^GSPTSE`, `^AXJO`, `EFA`, `^VIX`), purged walk-forward ensemble modeling, and batched FinBERT news sentiment.
 
 ## Features
 
-- 📈 3-day forward movement prediction with confidence score
-- 📰 Real-time news sentiment via FinBERT
-- 📊 Interactive charts with recent OHLCV data
-- 💹 35+ technical indicators (RSI, MACD, Bollinger Bands, ATR, etc.)
-- 🎨 Modern, responsive UI
+- 🌍 **Multi-market universe (`data/universe.json`)**: 140 curated tickers across 10 global markets with regional benchmark routing, `GBp`->`GBP` normalization, and causal US-close timezone alignment (`scripts/validate_universe.py`)
+- 📈 **3-day forward direction forecast** with out-of-sample calibrated probabilities and a 3-state `UP` / `NEUTRAL` / `DOWN` conviction band
+- 📰 **Multi-source financial news & FinBERT NLP** (Google News RSS + Yahoo Finance search, recency-weighted, bounded Bayesian log-odds fusion)
+- 📊 **62 stationary, scale-invariant features** (Wilder RSI, Typical-Price CCI, Parkinson volatility, rolling volume/OBV flow, cross-asset regional benchmark relative momentum & `^VIX` regime) via shared `aurelius_core` parity
+- 🔒 **Hash-verified atomic model bundle** with fail-closed integrity checks and per-prediction TreeSHAP/linear feature drivers
 
-## Prerequisites
-
-- Python 3.8+
-- Trained model files (produced by `train_v5.py`):
-  - `stock_model.keras` — Conv1D-Transformer model
-  - `scaler.pkl` — RobustScaler fitted on training data
-  - `model_config.json` — feature list, threshold, and hyperparameters
-  - `finbert_local/` *(optional)* — local FinBERT weights; falls back to `ProsusAI/finbert` from HuggingFace if missing
-
-## Installation
+## Validating the Universe & Running Training
 
 ```bash
-pip install -r requirements.txt
+python scripts/validate_universe.py
+python train.py
 ```
 
-> If you want hyperparameter tuning, also install:
-> ```bash
-> pip install keras-tuner
-> ```
+`train.py` downloads split/dividend-adjusted daily OHLCV history (2016–2026) across all training assets in `data/universe.json`, runs 4-fold purged walk-forward CV across baselines, L2-Logistic, LightGBM, XGBoost, and a causal Conv1D-Transformer, selects the strongest OOF ensemble, calibrates probabilities on a held-out purged calibration window, evaluates once on a strictly untouched chronological holdout, and exports `model_config.json`, `scaler.pkl`, and any selected tree/neural artifacts.
 
-## Training the Model
-
-If you don't have the model files yet, run the training script first:
-
-```bash
-python train_v5.py
-```
-
-This downloads stock data for 8 tickers (2018–2025), engineers features, optionally runs KerasTuner hyperparameter search, and saves all artifacts to the project directory.
-
-Set `RUN_TUNER = False` in `train_v5.py` to skip tuning and use default hyperparameters.
-
-## Running the Gradio App
+## Running the Gradio App (Hugging Face Spaces)
 
 ```bash
 python gradio_app.py
 ```
 
-Then open the local Gradio URL shown in the terminal.
-
-## Deploying to Hugging Face Spaces
-
-Create a new Space with **Gradio** as the SDK and set the hardware to the
-free option available for your account (for a free personal account, this may
-be ZeroGPU). Upload the repository contents; the Space uses `gradio_app.py` as
-its entry point. The first boot downloads
-`ProsusAI/finbert` unless a local `finbert/` directory is included.
-
-The Space needs outbound network access at runtime for Yahoo Finance and
-GoogleNews. If either news source is unavailable, the app falls back to a
-zero sentiment score and still returns a price-based prediction.
-
-## Usage
-
-1. Enter a stock ticker (e.g. `GOOGL`, `AAPL`, `NVDA`)
-2. Click **Predict**
-3. View the UP/DOWN prediction with confidence percentage
-4. Check the price chart, recent OHLCV table, and sentiment breakdown
+The Hugging Face Space uses `gradio_app.py` (`sdk: gradio`, `python_version: 3.12`) and invokes the Flask backend internally via `backend.app.test_client()` without spawning a second HTTP server.
 
 ## API Endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET`  | `/` | Main web interface |
-| `POST` | `/api/predict` | Run prediction for a ticker |
-| `GET`  | `/api/stock-info` | Get basic stock info |
-
-**POST `/api/predict`**
-```json
-// Request
-{ "symbol": "GOOGL" }
-
-// Response
-{
-  "symbol": "GOOGL",
-  "prediction": "UP",
-  "confidence": 0.72,
-  "current_price": 175.4,
-  "sentiment_score": 0.18,
-  "articles_analysed": 12
-}
-```
-
-**GET `/api/stock-info?symbol=GOOGL`**
-
-Returns current price, volume, and 52-week high/low.
-
-## Project Structure
-
-```
-.
-├── train_v5.py              # Training pipeline (Conv1D-Transformer + KerasTuner)
-├── app.py                   # Flask backend
-├── stock_model.keras        # Trained model (generated by train_v5.py)
-├── scaler.pkl               # RobustScaler (generated by train_v5.py)
-├── model_config.json        # Feature list, threshold, hyperparameters
-├── finbert_local/           # Local FinBERT weights (optional)
-├── templates/
-│   └── index.html           # Main HTML template
-├── static/
-│   ├── css/
-│   │   └── style.css
-│   └── js/
-│       └── main.js
-├── requirements.txt
-└── README.md
-```
-
-## Model Details
-
-| Property | Value |
-|----------|-------|
-| Architecture | Conv1D stem + Transformer encoder |
-| Training data | 8 US tech stocks, 2018–2025 |
-| Features | 35 technical indicators + FinBERT sentiment |
-| Lookback window | 20 trading days |
-| Prediction target | 3-day forward return > 0.5% |
-| Loss function | Focal loss (γ=2) |
-| Threshold selection | Youden's J-statistic |
-| Scaler | RobustScaler |
-
-## Troubleshooting
-
-- **Model not found** — run `train_v5.py` first to generate `stock_model.keras`, `scaler.pkl`, and `model_config.json`
-- **FinBERT missing** — the app will fetch `ProsusAI/finbert` from HuggingFace automatically; ensure you have an internet connection on first run
-- **News fetch fails** — prediction still works; sentiment defaults to 0
-- **Ticker not supported** — the model was trained on large-cap US tech stocks; results on other sectors may be less reliable
+| `GET`  | `/` | Static web dashboard (`index.html`) |
+| `GET`  | `/health` | Runtime & bundle integrity status |
+| `GET`  | `/model_info` | Active model specs, holdout validation metrics & feature importances |
+| `GET`  | `/api/universe` | Multi-market asset manifest (`data/universe.json`) & regional benchmarks |
+| `GET`  | `/api/market_tape` | Cached global watchlist quotes (`?market=...` or `?symbols=...`) |
+| `POST` | `/api/predict` (`/predict`) | Calibrated prediction + TreeSHAP drivers + FinBERT sentiment for `{"symbol": "AAPL"}` |
