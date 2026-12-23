@@ -4,6 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>AURELIUS — AI-Driven Market Intelligence</title>
+  <script>
+    try {
+      if (localStorage.getItem('aurelius-theme') === 'light') {
+        document.documentElement.classList.add('light-theme');
+      }
+    } catch (e) {}
+  </script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,300;0,500;1,400;1,500&family=Outfit:wght@300;400;600&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -1427,7 +1434,7 @@
     <a href="#" class="nav-link">The Engine Room</a>
     <a href="#" class="nav-link">About</a>
   </div>
-  <button id="themeToggle" class="theme-toggle" title="Toggle theme">
+  <button id="themeToggle" class="theme-toggle" type="button" title="Switch to light mode" aria-label="Switch to light mode" aria-pressed="false">
     <i class="fas fa-moon"></i>
   </button>
   <div class="nav-status">
@@ -2857,14 +2864,20 @@ function renderChart(data) {
   const isUp = closes[closes.length - 1] >= closes[0];
   const curSym = currencyPrefix(currentCurrency);
 
-  const stroke = isUp ? '#16A34A' : '#DC2626';
+  const isLight = document.documentElement.classList.contains('light-theme');
+  const stroke = isLight
+    ? (isUp ? '#15803D' : '#DC2626')
+    : (isUp ? '#16A34A' : '#DC2626');
   const fillGrad = ctx.createLinearGradient(0, 0, 0, 260);
   fillGrad.addColorStop(0, isUp ? 'rgba(22, 163, 74, 0.22)' : 'rgba(220, 38, 38, 0.22)');
-  fillGrad.addColorStop(1, 'rgba(17, 19, 21, 0.0)');
+  fillGrad.addColorStop(1, isLight ? 'rgba(255, 255, 255, 0.0)' : 'rgba(17, 19, 21, 0.0)');
 
   const cssVars = getComputedStyle(document.documentElement);
   const tickColor = (cssVars.getPropertyValue('--text-dim') || '#A1A1AA').trim();
-  const gridColor = 'rgba(229, 231, 235, 0.08)';
+  const gridColor = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(229, 231, 235, 0.08)';
+  const tooltipBg = isLight ? 'rgba(255, 255, 255, 0.96)' : 'rgba(15, 23, 42, 0.94)';
+  const tooltipTitle = isLight ? '#0F172A' : '#F9FAFB';
+  const tooltipBody = isLight ? '#334155' : '#E5E7EB';
 
   priceChart = new Chart(ctx, {
     type: 'line',
@@ -2890,11 +2903,11 @@ function renderChart(data) {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: 'rgba(15, 23, 42, 0.94)',
+          backgroundColor: tooltipBg,
           borderColor: stroke,
           borderWidth: 1,
-          titleColor: '#F9FAFB',
-          bodyColor: '#E5E7EB',
+          titleColor: tooltipTitle,
+          bodyColor: tooltipBody,
           padding: 12,
           displayColors: false,
           callbacks: {
@@ -3001,19 +3014,53 @@ setupTopNav();
   const html = document.documentElement;
   const STORAGE_KEY = 'aurelius-theme';
 
-  function setTheme(theme) {
-    html.classList.remove('light-theme');
-    if (themeToggle) {
-      themeToggle.innerHTML = '<i class="fas fa-moon"></i>';
-      themeToggle.title = 'Dark finance theme active';
+  function getStoredTheme() {
+    try {
+      return localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark';
+    } catch (e) {
+      return 'dark';
     }
-    localStorage.setItem(STORAGE_KEY, theme);
+  }
+
+  function refreshChartTheme() {
+    if (!priceChart || !currentStockData || currentStockData.length === 0) return;
+    const activeTab = document.querySelector('.chart-tab.active');
+    const label = activeTab ? (activeTab.innerText || '').trim() : '10D';
+    let sliceCount = 10;
+    if (label.startsWith('60')) sliceCount = 60;
+    else if (label.startsWith('30')) sliceCount = 30;
+    renderChart(currentStockData.slice(-sliceCount));
+  }
+
+  function setTheme(theme, persist = true) {
+    const isLight = theme === 'light';
+    html.classList.toggle('light-theme', isLight);
+    if (themeToggle) {
+      const label = isLight ? 'Switch to dark mode' : 'Switch to light mode';
+      themeToggle.innerHTML = isLight
+        ? '<i class="fas fa-sun"></i>'
+        : '<i class="fas fa-moon"></i>';
+      themeToggle.title = label;
+      themeToggle.setAttribute('aria-label', label);
+      themeToggle.setAttribute('aria-pressed', String(isLight));
+    }
+    if (persist) {
+      try {
+        localStorage.setItem(STORAGE_KEY, isLight ? 'light' : 'dark');
+      } catch (e) {}
+    }
+    refreshChartTheme();
+  }
+
+  function toggleTheme() {
+    const next = html.classList.contains('light-theme') ? 'dark' : 'light';
+    setTheme(next, true);
   }
 
   if (themeToggle) {
-    themeToggle.addEventListener('click', () => setTheme('dark'));
+    themeToggle.addEventListener('click', toggleTheme);
   }
-  setTheme('dark');
+  setTheme(getStoredTheme(), false);
 })();
 </script>
 </body>

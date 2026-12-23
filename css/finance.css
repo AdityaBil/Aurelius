@@ -27,9 +27,37 @@
   --shadow-sm: 0 1px 0 rgba(17, 24, 39, 0.02), 0 8px 24px rgba(17, 24, 39, 0.06);
   --shadow-md: 0 1px 0 rgba(17, 24, 39, 0.04), 0 14px 34px rgba(17, 24, 39, 0.10);
   --card-radius: 12px;
+  color-scheme: dark;
 }
 
-/* Keep dark palette fixed regardless of system theme */
+:root.light-theme {
+  /* Light finance palette */
+  --bg: #F4F6F9;
+  --bg2: #EAEFF5;
+  --surface: rgba(255, 255, 255, 0.94);
+  --surface2: #FFFFFF;
+  --border: rgba(15, 23, 42, 0.12);
+  --border2: rgba(15, 23, 42, 0.22);
+
+  --text: #0F172A;
+  --text-dim: #475569;
+  --text-muted: #64748B;
+
+  --primary: #1F3A5F;
+
+  --green: #15803D; /* Success */
+  --red: #DC2626;   /* Danger */
+  --cyan: var(--primary); /* Institutional blue accent */
+
+  --amber: #B45309;
+  --purple: #475569;
+
+  --glow-g: 0 0 18px rgba(21, 128, 61, 0.14);
+  --glow-c: 0 0 18px rgba(31, 58, 95, 0.14);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 2px 4px rgba(15, 23, 42, 0.05), 0 14px 30px rgba(15, 23, 42, 0.09);
+  color-scheme: light;
+}
 
 /* Hide the sci-fi/non-minimal visuals from current index.html */
 #bg-canvas,
@@ -1140,5 +1168,281 @@ canvas#priceChart {
 @keyframes bodyFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+/* ── Light Theme Overrides (after dark finance rules) ── */
+:root.light-theme .bg-ambient::before,
+:root.light-theme .bg-ambient::after {
+  opacity: 0.07;
+}
+
+:root.light-theme .topnav {
+  background: rgba(248, 250, 252, 0.88) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+
+:root.light-theme .nav-logo-icon {
+  background: rgba(31, 58, 95, 0.08) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--cyan) !important;
+}
+
+:root.light-theme .nav-logo-text {
+  background: none !important;
+  -webkit-background-clip: initial !important;
+  -webkit-text-fill-color: unset !important;
+  color: var(--text) !important;
+}
+
+:root.light-theme .theme-toggle {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: var(--border);
+  color: var(--text-dim);
+}
+
+:root.light-theme .theme-toggle:hover {
+  color: var(--cyan);
+  border-color: var(--border2);
+  background: rgba(31, 58, 95, 0.07);
+}
+
+:root.light-theme .hero-h1,
+:root.light-theme .search-input-wrap input,
+:root.light-theme .results-symbol,
+:root.light-theme .engine-room-header h2 {
+  color: var(--text);
+}
+
+:root.light-theme .line-chart-anim {
+  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.78);
+}
+
+:root.light-theme .logo-chip {
+  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--text-dim);
+}
+
+:root.light-theme .search-module {
+  background: var(--surface2);
+  border-color: var(--border2);
+  box-shadow: var(--shadow-sm);
+}
+
+:root.light-theme .search-prefix {
+  background: rgba(21, 128, 61, 0.08);
+  border-right-color: var(--border);
+}
+
+:root.light-theme .search-input-wrap input::placeholder {
+  color: var(--text-muted);
+}
+
+:root.light-theme .universe-toggle-btn {
+  background: rgba(15, 23, 42, 0.03);
+  border-left-color: var(--border);
+  color: var(--text-dim);
+}
+
+:root.light-theme .universe-toggle-btn:hover,
+:root.light-theme .universe-toggle-btn.active {
+  color: var(--text);
+  background: rgba(31, 58, 95, 0.09);
+}
+
+:root.light-theme .ticker-suggestions {
+  background: var(--surface2);
+  border-color: var(--border2);
+  box-shadow: var(--shadow-md);
+}
+
+:root.light-theme .suggestion-header {
+  background: var(--surface2);
+  border-bottom-color: var(--border);
+}
+
+:root.light-theme .suggestion-item {
+  border-bottom-color: rgba(15, 23, 42, 0.06);
+  color: var(--text);
+}
+
+:root.light-theme .suggestion-item:hover,
+:root.light-theme .suggestion-item.is-active {
+  background: rgba(31, 58, 95, 0.07);
+}
+
+:root.light-theme .market-tab {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: var(--border);
+  color: var(--text-dim);
+}
+
+:root.light-theme .market-tab:hover {
+  border-color: var(--border2);
+  color: var(--text);
+}
+
+:root.light-theme .market-tab.active {
+  border-color: rgba(21, 128, 61, 0.45);
+  background: rgba(21, 128, 61, 0.10);
+  color: var(--text);
+}
+
+:root.light-theme .run-btn {
+  background: linear-gradient(135deg, rgba(21, 128, 61, 0.12), rgba(31, 58, 95, 0.10));
+  border-left-color: var(--border);
+}
+
+:root.light-theme .run-btn:hover {
+  background: linear-gradient(135deg, rgba(21, 128, 61, 0.18), rgba(31, 58, 95, 0.16));
+}
+
+:root.light-theme .symbol-chip {
+  border-color: var(--border2);
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.68);
+}
+
+:root.light-theme .symbol-chip:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  background: rgba(31, 58, 95, 0.07);
+}
+
+:root.light-theme .model-card {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+:root.light-theme .model-card-header {
+  background: rgba(21, 128, 61, 0.06);
+}
+
+:root.light-theme .mstat {
+  background: rgba(15, 23, 42, 0.03);
+  border-color: var(--border);
+}
+
+:root.light-theme .signal-text.neutral,
+:root.light-theme .conf-value.neutral {
+  color: var(--amber) !important;
+}
+
+:root.light-theme .signal-breakdown span,
+:root.light-theme .regime-pill {
+  background: rgba(15, 23, 42, 0.04);
+  border-color: var(--border);
+  color: var(--text-dim);
+}
+
+:root.light-theme .news-scroller {
+  background: rgba(15, 23, 42, 0.03);
+}
+
+:root.light-theme .news-scroller::before {
+  background: linear-gradient(90deg, var(--surface2), rgba(255, 255, 255, 0));
+}
+
+:root.light-theme .news-scroller::after {
+  background: linear-gradient(270deg, var(--surface2), rgba(255, 255, 255, 0));
+}
+
+:root.light-theme .news-tag {
+  background: rgba(15, 23, 42, 0.05);
+}
+
+:root.light-theme .ind-bar-wrap {
+  background: rgba(15, 23, 42, 0.09) !important;
+}
+
+:root.light-theme .chart-tab {
+  border-color: var(--border2);
+  color: var(--text-dim);
+}
+
+:root.light-theme .chart-tab.active {
+  background: rgba(31, 58, 95, 0.10);
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+:root.light-theme .data-table thead th {
+  background: rgba(15, 23, 42, 0.04) !important;
+}
+
+:root.light-theme .data-table tbody tr {
+  border-bottom-color: rgba(15, 23, 42, 0.07);
+}
+
+:root.light-theme .data-table tbody tr:hover {
+  background: rgba(31, 58, 95, 0.04) !important;
+}
+
+:root.light-theme .engine-market-strip {
+  color: rgba(71, 85, 105, 0.55);
+}
+
+:root.light-theme #engine-room-section {
+  background: transparent;
+}
+
+:root.light-theme .engine-card {
+  box-shadow: var(--shadow-sm);
+}
+
+:root.light-theme .engine-card::before {
+  background: linear-gradient(90deg, transparent, rgba(21, 128, 61, 0.25), transparent);
+}
+
+:root.light-theme .engine-card:hover {
+  background: var(--surface2);
+  border-color: var(--border2);
+  box-shadow: var(--shadow-md);
+}
+
+:root.light-theme .pipeline-step {
+  background: rgba(21, 128, 61, 0.03);
+  border-color: rgba(21, 128, 61, 0.14);
+}
+
+:root.light-theme .pipeline-step:hover {
+  background: rgba(21, 128, 61, 0.06);
+  border-color: rgba(21, 128, 61, 0.26);
+}
+
+:root.light-theme .pipeline-step-num {
+  color: #FFFFFF;
+}
+
+:root.light-theme .feature-bar {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+:root.light-theme .spec-item {
+  background: rgba(21, 128, 61, 0.04);
+  border-color: rgba(21, 128, 61, 0.14);
+}
+
+:root.light-theme footer {
+  background: rgba(248, 250, 252, 0.94);
+  border-top-color: var(--border);
+}
+
+:root.light-theme .footer-credit .name {
+  text-shadow: none;
+}
+
+:root.light-theme #loading-view {
+  background: rgba(241, 245, 249, 0.72);
+}
+
+:root.light-theme .loading-terminal {
+  box-shadow: var(--shadow-md);
+}
+
+:root.light-theme .terminal-bar {
+  background: rgba(15, 23, 42, 0.04);
 }
 
