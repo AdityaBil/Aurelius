@@ -19,32 +19,18 @@
       }
     } catch (e) {}
   </script>
+  <link rel="preconnect" href="https://adityabil-aureliusapp.hf.space" crossorigin/>
+  <link rel="dns-prefetch" href="https://adityabil-aureliusapp.hf.space"/>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,300;0,500;1,400;1,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@300;400;600&family=Space+Grotesk:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet"/>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="css/finance.css"/>
-  <link rel="stylesheet" href="css/zine.css"/>
+  <link rel="preload" as="image" href="images/home-hero-2.webp" type="image/webp" fetchpriority="high"/>
+  <link rel="stylesheet" href="css/finance.css?v=2"/>
+  <link rel="stylesheet" href="css/zine.css?v=2"/>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Cormorant+Garamond:ital,wght@1,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@600&family=Space+Grotesk:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'"/>
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Cormorant+Garamond:ital,wght@1,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@600&family=Space+Grotesk:wght@400;500;600;700&display=swap"/></noscript>
 </head>
 <body>
-  <!-- Reusable zero-CORS SVG filters & organic torn-paper masks -->
-  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
-    <defs>
-      <filter id="fisheye-lens" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-        <feImage id="fisheyeFeImage" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="lensMap"/>
-        <feDisplacementMap in="SourceGraphic" in2="lensMap" scale="18" xChannelSelector="R" yChannelSelector="G"/>
-      </filter>
-      <filter id="liquid-goo">
-        <feTurbulence type="fractalNoise" baseFrequency="0.032 0.045" numOctaves="2" seed="7" result="noise"/>
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="12" xChannelSelector="R" yChannelSelector="G"/>
-      </filter>
-      <clipPath id="torn-card-a" clipPathUnits="objectBoundingBox">
-        <path d="M0,0.01 L0.12,0 L0.27,0.012 L0.44,0 L0.62,0.01 L0.81,0 L0.93,0.012 L1,0 L0.996,0.99 L0.86,1 L0.69,0.988 L0.51,1 L0.33,0.99 L0.15,1 L0.02,0.988 L0,1 Z"/>
-      </clipPath>
-    </defs>
-  </svg>
-
   <div class="bg-ambient" aria-hidden="true"></div>
   <div class="xerox-grain-overlay" aria-hidden="true"></div>
 
@@ -112,7 +98,7 @@
       <a href="#" class="nav-link">About</a>
     </div>
     <button id="themeToggle" class="theme-toggle" type="button" title="Switch to light mode" aria-label="Switch to light mode" aria-pressed="false">
-      <i class="fas fa-moon"></i>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
     </button>
     <div class="nav-status">
       <div class="status-dot"></div>
@@ -154,11 +140,11 @@
           </div>
           <div class="market-logo-ticker">
             <div class="logo-track">
-              <span class="logo-chip"><i class="fa-solid fa-dollar-sign"></i> USD</span>
-              <span class="logo-chip"><i class="fa-solid fa-indian-rupee-sign"></i> INR</span>
-              <span class="logo-chip"><i class="fa-solid fa-euro-sign"></i> EUR</span>
-              <span class="logo-chip"><i class="fa-solid fa-sterling-sign"></i> GBP</span>
-              <span class="logo-chip"><i class="fa-solid fa-yen-sign"></i> JPY</span>
+              <span class="logo-chip">$ USD</span>
+              <span class="logo-chip">₹ INR</span>
+              <span class="logo-chip">€ EUR</span>
+              <span class="logo-chip">£ GBP</span>
+              <span class="logo-chip">¥ JPY</span>
               <span class="logo-chip">CAD</span>
               <span class="logo-chip">AUD</span>
               <span class="logo-chip">AAPL</span>
@@ -169,8 +155,8 @@
               <span class="logo-chip">7203.T</span>
               <span class="logo-chip">RY.TO</span>
               <span class="logo-chip">CBA.AX</span>
-              <span class="logo-chip"><i class="fa-brands fa-bitcoin"></i> BTC</span>
-              <span class="logo-chip"><i class="fa-solid fa-chart-line"></i> NIFTY 50</span>
+              <span class="logo-chip">₿ BTC</span>
+              <span class="logo-chip"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/></svg> NIFTY 50</span>
             </div>
           </div>
         </div>
@@ -200,7 +186,7 @@
               <input type="text" id="stockSymbol" placeholder="Search 140+ global tickers (AAPL, RELIANCE.NS, ASML.AS, 7203.T)" maxlength="15" value="AAPL" autocomplete="off" autocapitalize="characters" aria-label="Stock ticker symbol"/>
             </div>
             <button type="button" class="universe-toggle-btn" id="universeBrowseBtn" title="Browse all markets & tickers" aria-label="Browse all markets and tickers">
-              <i class="fas fa-globe"></i>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
               <span id="universeCountLabel">140</span>
             </button>
             <button class="run-btn" id="predictBtn" type="button">
@@ -331,9 +317,9 @@
 
     <!-- ── ERROR PANEL ── -->
     <div id="errorPanel" class="error-panel hidden" role="alert">
-      <div class="error-icon"><i class="fas fa-exclamation-triangle"></i></div>
+      <div class="error-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
       <div class="error-msg" id="errorMsg">Unknown error</div>
-      <button type="button" class="error-close" onclick="closeError()" aria-label="Dismiss error"><i class="fas fa-times"></i></button>
+      <button type="button" class="error-close" onclick="closeError()" aria-label="Dismiss error"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
 
     <!-- ── RESULTS SECTION ── -->
@@ -368,7 +354,7 @@
 
       <!-- Amber Tape Check / Mixed Signals Callout -->
       <div class="conflict-sticky-note hidden" id="conflictStickyNote" role="status">
-        <div class="csn-title"><i class="fas fa-triangle-exclamation"></i> TAPE CHECK / MIXED SIGNALS</div>
+        <div class="csn-title"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> TAPE CHECK / MIXED SIGNALS</div>
         <ul class="csn-list" id="conflictStickyBody"></ul>
       </div>
 
@@ -665,7 +651,7 @@
 
   <footer>
     <div class="footer-disclaimer">
-      <i class="fas fa-triangle-exclamation"></i>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--amber);flex-shrink:0;"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
       <span>For informational purposes only. Not investment advice.</span>
     </div>
     <div class="footer-credit">
@@ -709,10 +695,10 @@
     </button>
   </div>
 
-  <!-- Classic scripts so file://, Flask static, and .onrender.com all work zero-build -->
-  <script src="js/explainers.js"></script>
-  <script src="js/cover-crt.js"></script>
-  <script src="js/fx.js"></script>
-  <script src="js/app.js"></script>
+  <!-- Deferred classic scripts so file://, Flask static, and .onrender.com all work zero-build without blocking parse -->
+  <script defer src="js/explainers.js?v=2"></script>
+  <script defer src="js/cover-crt.js?v=2"></script>
+  <script defer src="js/fx.js?v=2"></script>
+  <script defer src="js/app.js?v=2"></script>
 </body>
 </html>

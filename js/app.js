@@ -192,6 +192,48 @@ function isStaticHostedOrigin() {
   return window.location.protocol === 'file:' || h.endsWith('.onrender.com');
 }
 
+const HF_ORIGIN = 'https://adityabil-aureliusapp.hf.space';
+const CHART_JS_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
+let chartJsPromise = null;
+
+function ensureChartJs() {
+  if (typeof Chart !== 'undefined') return Promise.resolve();
+  if (chartJsPromise) return chartJsPromise;
+  chartJsPromise = new Promise((resolve) => {
+    const s = document.createElement('script');
+    s.src = CHART_JS_URL;
+    s.async = true;
+    s.crossOrigin = 'anonymous';
+    s.onload = () => resolve();
+    s.onerror = () => {
+      chartJsPromise = null;
+      resolve();
+    };
+    document.head.appendChild(s);
+  });
+  return chartJsPromise;
+}
+
+function scheduleIdleTask(fn, fallbackMs = 1500) {
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(fn, { timeout: 3000 });
+  } else {
+    setTimeout(fn, fallbackMs);
+  }
+}
+
+(function warmStaticResources() {
+  const kick = () => scheduleIdleTask(() => {
+    if (isStaticHostedOrigin()) {
+      // Silently wake sleeping HF Space and warm TLS before user clicks Analyze
+      fetch(`${HF_ORIGIN}/config`, { method: 'GET', mode: 'cors', cache: 'no-store' }).catch(() => {});
+    }
+    ensureChartJs();
+  }, 1200);
+  if (document.readyState === 'complete') kick();
+  else window.addEventListener('load', kick, { once: true });
+})();
+
 (async function loadModelCard() {
   if (isStaticHostedOrigin()) {
     const el = id => document.getElementById(id);
@@ -199,11 +241,22 @@ function isStaticHostedOrigin() {
     if (el('miHoldoutEce')) el('miHoldoutEce').textContent = 'CALIBRATED';
     return;
   }
-  try {
-    const r = await fetch('/model_info');
-    const ct = r.headers.get('content-type') || '';
-    if (!r.ok || !ct.includes('application/json')) return;
-    const j = await r.json();
+  const fetchJsonSafe = async (url) => {
+    try {
+      const r = await fetch(url);
+      const ct = r.headers.get('content-type') || '';
+      if (!r.ok || !ct.includes('application/json')) return null;
+      return await r.json();
+    } catch {
+      return null;
+    }
+  };
+  const [j, tj, uj] = await Promise.all([
+    fetchJsonSafe('/model_info'),
+    fetchJsonSafe('/api/market_tape'),
+    fetchJsonSafe('/api/universe'),
+  ]);
+  if (j) {
     const cfg = j.config || {};
     const hold = (j.validation_metrics && j.validation_metrics.holdout) || {};
     syncEngineDiagnostics({
@@ -216,23 +269,13 @@ function isStaticHostedOrigin() {
       holdout_brier_score: hold.brier_score,
       global_feature_importances: j.feature_importances || [],
     }, null, false);
-
-    const tr = await fetch('/api/market_tape');
-    if (tr.ok && (tr.headers.get('content-type') || '').includes('application/json')) {
-      const tj = await tr.json();
-      if (tj.quotes && tj.quotes.length) buildTicker(tj.quotes);
-    }
-
-    const ur = await fetch('/api/universe');
-    if (ur.ok && (ur.headers.get('content-type') || '').includes('application/json')) {
-      const uj = await ur.json();
-      if (Array.isArray(uj.assets) && uj.assets.length) {
-        universeAssets = uj.assets;
-        const countEl = document.getElementById('universeCountLabel');
-        if (countEl) countEl.textContent = String(universeAssets.length);
-      }
-    }
-  } catch (e) { /* safe fallback */ }
+  }
+  if (tj && tj.quotes && tj.quotes.length) buildTicker(tj.quotes);
+  if (uj && Array.isArray(uj.assets) && uj.assets.length) {
+    universeAssets = uj.assets;
+    const countEl = document.getElementById('universeCountLabel');
+    if (countEl) countEl.textContent = String(universeAssets.length);
+  }
 })();
 
 // ── MULTI-MARKET UNIVERSE EXPLORER ──
@@ -432,7 +475,29 @@ let priceChart = null;
 let currentStockData = [];
 let currentCurrency = 'USD';
 let currentChartMode = 'line'; // 'line' | 'candles'
-const HF_API_BASE = 'https://adityabil-aureliusapp.hf.space/gradio_api';
+const HF_API_BASE = `${HF_ORIGIN}/gradio_api`;
+const PREDICT_CACHE_TTL_MS = 90 * 1000;
+const PREDICT_CACHE_MAX = 20;
+const predictCache = new Map();
+let predictInFlight = null;
+
+function getCachedPrediction(sym) {
+  const entry = predictCache.get(sym);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > PREDICT_CACHE_TTL_MS) {
+    predictCache.delete(sym);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedPrediction(sym, data) {
+  if (predictCache.size >= PREDICT_CACHE_MAX) {
+    const oldestKey = predictCache.keys().next().value;
+    if (oldestKey !== undefined) predictCache.delete(oldestKey);
+  }
+  predictCache.set(sym, { ts: Date.now(), data });
+}
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 60000) {
   const controller = new AbortController();
@@ -505,28 +570,47 @@ async function runPredict() {
   const sym = document.getElementById('stockSymbol').value.trim().toUpperCase();
   if (!sym) return;
 
+  // Prevent duplicate concurrent requests for double-clicks
+  if (predictInFlight) return;
+
+  // Instant serve from short-TTL client cache on repeat symbol clicks
+  const cached = getCachedPrediction(sym);
+  if (cached) {
+    closeError();
+    await ensureChartJs();
+    renderResults(cached);
+    return;
+  }
+
   // Tactile ink-stamp ripple on Analyze button
   const btn = document.getElementById('predictBtn');
   if (btn) {
     btn.classList.remove('btn-stamp-flash');
-    void btn.offsetWidth;
-    btn.classList.add('btn-stamp-flash');
+    requestAnimationFrame(() => btn.classList.add('btn-stamp-flash'));
   }
 
   closeError();
   showLoading(sym);
 
-  try {
-    let data;
+  const chartReady = ensureChartJs();
+  const fetchTask = (async () => {
     if (!isStaticHostedOrigin()) {
       try {
-        data = await predictWithSameOrigin(sym);
+        return await predictWithSameOrigin(sym);
       } catch (localErr) {
         if (localErr.isValidation) throw localErr;
-        data = await predictWithHuggingFace(sym);
+        return await predictWithHuggingFace(sym);
       }
-    } else {
-      data = await predictWithHuggingFace(sym);
+    }
+    return await predictWithHuggingFace(sym);
+  })();
+
+  predictInFlight = fetchTask;
+  try {
+    const [data] = await Promise.all([fetchTask, chartReady]);
+    setCachedPrediction(sym, data);
+    if (data.symbol && data.symbol !== sym) {
+      setCachedPrediction(String(data.symbol).toUpperCase(), data);
     }
     hideLoading();
     renderResults(data);
@@ -536,6 +620,8 @@ async function runPredict() {
       ? 'Inference request timed out (Hugging Face Space may be cold-starting — please retry in a moment).'
       : err.message;
     showError(msg);
+  } finally {
+    predictInFlight = null;
   }
 }
 
@@ -561,6 +647,7 @@ function showLoading(sym) {
   const prog = document.getElementById('loadProgress');
   const caption = document.getElementById('loadingStepCaption');
   view.classList.add('show');
+  if (typeof window.aureliusKickFx === 'function') window.aureliusKickFx();
   loadTimers.forEach(clearTimeout);
   loadTimers = [];
   prog.style.width = '0%';
@@ -619,7 +706,7 @@ function hideLoading() {
   setTimeout(() => {
     const lv = document.getElementById('loading-view');
     if (lv) lv.classList.remove('show');
-  }, 350);
+  }, 60);
 }
 
 // ── ERROR ──
@@ -1147,7 +1234,8 @@ const crosshairPlugin = {
   afterDatasetsDraw(chart) {
     const active = chart.tooltip && chart.tooltip.getActiveElements && chart.tooltip.getActiveElements();
     if (!active || !active.length) return;
-    const x = active[0].element.x;
+    const pricePt = active.find(a => a.datasetIndex === 0) || active[0];
+    const x = pricePt.element.x;
     const { top, bottom } = chart.chartArea;
     const ctx = chart.ctx;
     const light = document.documentElement.classList.contains('light-theme');
@@ -1261,9 +1349,13 @@ function renderChart(data) {
   const tooltipInk = isLight ? '#ece5d5' : '#151513';
   const tooltipBorder = stroke;
 
-  const minP = Math.min(...lows);
-  const maxP = Math.max(...highs);
-  const padP = Math.max((maxP - minP) * 0.12, maxP * 0.01);
+  const minP = isCandles ? Math.min(...lows) : Math.min(...closes);
+  const maxP = isCandles ? Math.max(...highs) : Math.max(...closes);
+  const rawSpan = maxP - minP;
+  const span = rawSpan > 0 ? rawSpan : Math.max(maxP * 0.02, 1);
+  const padTop = Math.max(span * 0.12, maxP * 0.004);
+  // Extra bottom headroom keeps volume bars tucked below the price line/candles
+  const padBot = Math.max(span * 0.28, maxP * 0.006);
   const maxVol = Math.max(...vols, 1);
 
   const priceDataset = isCandles
@@ -1285,7 +1377,7 @@ function renderChart(data) {
         borderColor: stroke,
         backgroundColor: fillGrad,
         borderWidth: isLight ? 2.2 : 2.3,
-        fill: true,
+        fill: 'start',
         tension: 0.2,
         pointRadius: 0,
         pointHoverRadius: 5,
@@ -1323,6 +1415,10 @@ function renderChart(data) {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
+      hover: { mode: 'index', intersect: false },
+      transitions: {
+        active: { animation: { duration: 0 } },
+      },
       plugins: {
         legend: { display: false },
         aureliusCandles: { enabled: isCandles, ohlcv: data },
@@ -1374,20 +1470,25 @@ function renderChart(data) {
         },
         y: {
           position: 'right',
-          min: isCandles ? Math.max(0, minP - padP) : undefined,
-          max: isCandles ? maxP + padP : undefined,
+          beginAtZero: false,
+          min: Math.max(0, minP - padBot),
+          max: maxP + padTop,
           grid: { color: gridColor, drawBorder: false },
           ticks: {
             color: tickColor,
+            maxTicksLimit: 6,
             font: { family: '"JetBrains Mono", monospace', size: 10 },
-            callback: v => curSym + (Math.abs(v) < 10 ? Number(v).toFixed(2) : Number(v).toFixed(0)),
+            callback: v => curSym + Number(v).toLocaleString(undefined, {
+              minimumFractionDigits: Math.abs(v) < 10 ? 2 : 0,
+              maximumFractionDigits: Math.abs(v) < 10 ? 2 : 0,
+            }),
           },
         },
         yVol: {
           display: false,
           position: 'left',
           min: 0,
-          max: maxVol * 4.2, // Tuck volume histogram cleanly into lower ~24% of chart
+          max: maxVol * 4.6, // Tuck volume histogram cleanly into lower ~22% of chart
           grid: { display: false },
         },
       },
@@ -1403,10 +1504,11 @@ function renderTable(data) {
   const curSym = currencyPrefix(currentCurrency);
   const rows = data || [];
   const maxVol = Math.max(...rows.map(r => +r.Volume || 0), 1);
+  const offset = Math.max(0, currentStockData.length - rows.length);
 
   const recent = rows.slice().reverse();
   recent.forEach((row, idx) => {
-    const prevRow = recent[idx + 1];
+    const prevRow = recent[idx + 1] || (offset > 0 ? currentStockData[offset - 1] : null);
     const close = +row.Close || 0;
     const prevClose = prevRow ? (+prevRow.Close || close) : (+row.Open || close);
     const chgPct = prevClose > 0 ? ((close - prevClose) / prevClose) * 100 : 0;
@@ -1526,8 +1628,8 @@ setupTopNav();
     if (themeToggle) {
       const label = isLight ? 'Switch to dark mode' : 'Switch to light mode';
       themeToggle.innerHTML = isLight
-        ? '<i class="fas fa-sun"></i>'
-        : '<i class="fas fa-moon"></i>';
+        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>'
+        : '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
       themeToggle.title = label;
       themeToggle.setAttribute('aria-label', label);
       themeToggle.setAttribute('aria-pressed', String(isLight));

@@ -64,43 +64,6 @@
     }
   }
 
-  // ── PROCEDURAL RADIAL FISHEYE DISPLACEMENT MAP ─────────────────────────────
-  function buildFisheyeMap() {
-    const feImg = document.getElementById('fisheyeFeImage');
-    if (!feImg) return;
-    try {
-      const size = 128;
-      const c = document.createElement('canvas');
-      c.width = size;
-      c.height = size;
-      const ctx = c.getContext('2d');
-      const img = ctx.createImageData(size, size);
-      const data = img.data;
-      const half = size / 2;
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          const dx = (x - half) / half;
-          const dy = (y - half) / half;
-          const r = Math.hypot(dx, dy);
-          let rx = 0;
-          let gy = 0;
-          if (r < 1) {
-            const strength = Math.pow(1 - r, 1.55) * 0.9;
-            rx = -dx * strength;
-            gy = -dy * strength;
-          }
-          const idx = (y * size + x) * 4;
-          data[idx] = Math.round(128 + rx * 127);
-          data[idx + 1] = Math.round(128 + gy * 127);
-          data[idx + 2] = 128;
-          data[idx + 3] = 255;
-        }
-      }
-      ctx.putImageData(img, 0, 0);
-      feImg.setAttribute('href', c.toDataURL('image/png'));
-    } catch (e) { /* safe fallback */ }
-  }
-
   // ── SHARED POINTER STATE ───────────────────────────────────────────────────
   const mouse = { x: -9999, y: -9999, active: false, nx: 0, ny: 0 };
   window.addEventListener('pointermove', (e) => {
@@ -114,7 +77,7 @@
     mouse.active = false;
   }, { passive: true });
 
-  // ── REGISTERED ANIMATORS (single RAF manager) ──────────────────────────────
+  // ── REGISTERED ANIMATORS (demand-driven single RAF manager) ───────────────
   const animators = [];
   let rafId = null;
   let lastTs = 0;
@@ -124,10 +87,11 @@
     if (document.hidden) return;
     const dt = lastTs ? Math.min(50, ts - lastTs) : 16.67;
     lastTs = ts;
+    let keepGoing = false;
     for (let i = 0; i < animators.length; i++) {
-      animators[i](ts, dt);
+      if (animators[i](ts, dt)) keepGoing = true;
     }
-    if (!document.hidden) {
+    if (keepGoing && !document.hidden) {
       rafId = requestAnimationFrame(tick);
     }
   }
@@ -139,9 +103,15 @@
     }
   }
 
+  window.aureliusKickFx = ensureRaf;
+
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) ensureRaf();
   });
+  window.addEventListener('scroll', ensureRaf, { passive: true });
+  window.addEventListener('resize', ensureRaf, { passive: true });
+  document.addEventListener('aurelius:fx-mode-change', ensureRaf);
+  document.addEventListener('aurelius:theme-change', ensureRaf);
 
   // ── 1. LIVING BACKGROUND CANVAS (#bg-canvas) ───────────────────────────────
   function setupBgCanvas() {
@@ -150,24 +120,46 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let w = 0, h = 0, dpr = 1;
+    const coverEl = document.getElementById('cover-page');
+    const dotCanvas = document.createElement('canvas');
+    const dotCtx = dotCanvas.getContext('2d');
+
+    let w = 0, h = 0, coverH = window.innerHeight, spacing = 38;
+    let dotDirty = true;
+    let lastDrawTs = 0;
     const dust = [];
     const crosshairs = [];
 
+    function rebuildDotGrid(light) {
+      spacing = w < 700 ? 44 : 38;
+      dotCanvas.width = Math.max(1, w);
+      dotCanvas.height = Math.max(1, h + spacing * 2);
+      dotCtx.clearRect(0, 0, dotCanvas.width, dotCanvas.height);
+      dotCtx.fillStyle = light ? 'rgba(21, 21, 19, 0.085)' : 'rgba(217, 230, 255, 0.06)';
+      for (let gx = spacing * 0.5; gx < w + spacing; gx += spacing) {
+        const stagger = ((Math.floor(gx / spacing) % 2) * spacing) / 2;
+        for (let gy = stagger; gy < dotCanvas.height; gy += spacing) {
+          dotCtx.fillRect(gx - 0.525, gy - 0.525, 1.05, 1.05);
+        }
+      }
+      dotDirty = false;
+    }
+
     function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Cap DPR at 1 for ambient background halftone dots & waves (75% less GPU fill on Retina)
       w = window.innerWidth;
       h = window.innerHeight;
-      canvas.width = Math.max(1, Math.round(w * dpr));
-      canvas.height = Math.max(1, Math.round(h * dpr));
+      coverH = coverEl ? coverEl.offsetHeight : h;
+      canvas.width = Math.max(1, w);
+      canvas.height = Math.max(1, h);
       canvas.style.width = w + 'px';
       canvas.style.height = h + 'px';
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dotDirty = true;
     }
     resize();
     window.addEventListener('resize', resize, { passive: true });
 
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 30; i++) {
       dust.push({
         x: Math.random() * 1920,
         y: Math.random() * 1080,
@@ -178,7 +170,7 @@
         kind: i % 3 === 0 ? 'amber' : (i % 5 === 0 ? 'chalk' : 'green'),
       });
     }
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 10; i++) {
       crosshairs.push({
         x: Math.random() * 1920,
         y: Math.random() * 1080,
@@ -193,47 +185,57 @@
 
     function drawStaticOrFrame(ts, dt) {
       const calm = isCalmMode();
-      if (calm && drewCalmSnapshot) return;
+      const scrollY = window.scrollY || 0;
+
+      // Skip painting completely while opaque #cover-page fills the viewport
+      if (coverEl && scrollY < Math.max(0, coverH - 24)) {
+        return false;
+      }
+
+      if (calm && drewCalmSnapshot) return false;
+
+      // Throttle ambient background canvas to ~30fps
+      if (!calm && ts - lastDrawTs < 32) {
+        return true;
+      }
+      lastDrawTs = ts;
 
       const light = isLightTheme();
-      const scrollY = window.scrollY || 0;
-      if (!calm) phase += dt * 0.001;
+      if (dotDirty) rebuildDotGrid(light);
+      if (!calm) phase += Math.min(dt, 50) * 0.001;
 
       ctx.clearRect(0, 0, w, h);
 
-      // Halftone dot-screen field with subtle cursor ripple
-      const spacing = w < 700 ? 44 : 38;
-      const dotBaseColor = light ? 'rgba(21, 21, 19, 0.085)' : 'rgba(217, 230, 255, 0.06)';
-      const dotHotColor = light ? 'rgba(11, 107, 58, 0.24)' : 'rgba(57, 255, 136, 0.26)';
+      // Blit pre-baked halftone dot-screen layer
       const offsetY = -(scrollY * 0.12) % spacing;
+      ctx.drawImage(dotCanvas, 0, offsetY - spacing);
 
-      ctx.fillStyle = dotBaseColor;
-      const activeDots = [];
-      for (let gx = spacing * 0.5; gx < w + spacing; gx += spacing) {
-        const stagger = ((Math.floor(gx / spacing) % 2) * spacing) / 2;
-        for (let gy = offsetY + stagger; gy < h + spacing; gy += spacing) {
-          let r = 1.05;
-          if (!calm && mouse.active && !isCoarsePointer()) {
-            const dist = Math.hypot(gx - mouse.x, gy - mouse.y);
-            if (dist < 170) {
-              const f = 1 - dist / 170;
+      // Cursor ripple dots strictly within the 170px interaction radius
+      if (!calm && mouse.active && !isCoarsePointer()) {
+        const radius = 170;
+        const startGx = Math.max(spacing * 0.5, Math.floor((mouse.x - radius) / spacing) * spacing + spacing * 0.5);
+        const endGx = Math.min(w + spacing, mouse.x + radius + spacing);
+        ctx.fillStyle = light ? 'rgba(11, 107, 58, 0.24)' : 'rgba(57, 255, 136, 0.26)';
+        ctx.beginPath();
+        for (let gx = startGx; gx <= endGx; gx += spacing) {
+          const stagger = ((Math.floor(gx / spacing) % 2) * spacing) / 2;
+          const baseY = offsetY + stagger;
+          const minGy = Math.floor((mouse.y - radius - baseY) / spacing) * spacing + baseY;
+          for (let gy = minGy; gy <= mouse.y + radius; gy += spacing) {
+            const dx = gx - mouse.x;
+            const dy = gy - mouse.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < radius * radius) {
+              const dist = Math.sqrt(distSq);
+              const f = 1 - dist / radius;
               const ripple = Math.sin(dist * 0.07 - phase * 4.5) * 0.35 + 0.65;
-              r = 1.05 + f * f * 2.2 * ripple;
-              activeDots.push([gx, gy, r, f]);
-              continue;
+              const r = 1.05 + f * f * 2.2 * ripple;
+              ctx.moveTo(gx + r, gy);
+              ctx.arc(gx, gy, r, 0, Math.PI * 2);
             }
           }
-          ctx.fillRect(gx - r * 0.5, gy - r * 0.5, r, r);
         }
-      }
-      if (activeDots.length) {
-        ctx.fillStyle = dotHotColor;
-        for (let i = 0; i < activeDots.length; i++) {
-          const [dx, dy, dr] = activeDots[i];
-          ctx.beginPath();
-          ctx.arc(dx, dy, dr, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        ctx.fill();
       }
 
       // Oscilloscope / tape waves drifting along bottom & mid edges
@@ -253,7 +255,7 @@
         ctx.beginPath();
         ctx.strokeStyle = wv.col;
         ctx.lineWidth = wv.lw;
-        for (let x = 0; x <= w; x += 6) {
+        for (let x = 0; x <= w; x += 12) {
           const y =
             yShift +
             Math.sin(x * wv.freq + phase * wv.spd) * wv.amp +
@@ -267,6 +269,7 @@
       // Blueprint registration crosshairs
       ctx.strokeStyle = light ? 'rgba(29, 60, 120, 0.14)' : 'rgba(217, 230, 255, 0.10)';
       ctx.lineWidth = 1;
+      ctx.beginPath();
       for (const ch of crosshairs) {
         if (!calm) {
           ch.x = (ch.x + ch.vx + w) % w;
@@ -275,13 +278,12 @@
         const cx = ch.x % w;
         const cy = ch.y % h;
         const s = ch.size;
-        ctx.beginPath();
         ctx.moveTo(cx - s, cy);
         ctx.lineTo(cx + s, cy);
         ctx.moveTo(cx, cy - s);
         ctx.lineTo(cx, cy + s);
-        ctx.stroke();
       }
+      ctx.stroke();
 
       // Drifting phosphor dust
       for (const p of dust) {
@@ -308,10 +310,11 @@
       }
 
       drewCalmSnapshot = calm;
+      return !calm;
     }
 
     document.addEventListener('aurelius:fx-mode-change', () => { drewCalmSnapshot = false; });
-    document.addEventListener('aurelius:theme-change', () => { drewCalmSnapshot = false; });
+    document.addEventListener('aurelius:theme-change', () => { drewCalmSnapshot = false; dotDirty = true; });
     animators.push(drawStaticOrFrame);
   }
 
@@ -349,7 +352,8 @@
     if (!ctx) return;
 
     let w = 0, h = 0, dpr = 1;
-    let visible = true;
+    let visible = false;
+    let calmSettled = false;
     let activeKey = 'ALL';
     let lon = 15 * Math.PI / 180;
     let lat = 24 * Math.PI / 180;
@@ -362,12 +366,13 @@
     function resize() {
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       w = rect.width;
       h = rect.height;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      calmSettled = false;
     }
     resize();
     window.addEventListener('resize', resize, { passive: true });
@@ -377,14 +382,18 @@
       const m = MARKETS[activeKey];
       targetLon = m.lon * Math.PI / 180;
       targetLat = Math.max(-0.9, Math.min(0.9, m.lat * Math.PI / 180));
+      calmSettled = false;
       if (readout) readout.textContent = m.label;
+      ensureRaf();
     };
 
     canvas.addEventListener('pointerdown', (e) => {
       dragging = true;
+      calmSettled = false;
       dragX = e.clientX;
       dragY = e.clientY;
       canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+      ensureRaf();
     });
     canvas.addEventListener('pointermove', (e) => {
       const r = canvas.getBoundingClientRect();
@@ -400,6 +409,8 @@
         targetLat = Math.max(-1.05, Math.min(1.05, targetLat + dy * 0.012));
         lon = targetLon;
         lat = targetLat;
+        calmSettled = false;
+        ensureRaf();
       }
     });
     const endDrag = () => { dragging = false; };
@@ -410,8 +421,17 @@
     if ('IntersectionObserver' in window) {
       new IntersectionObserver((entries) => {
         visible = entries.some(en => en.isIntersecting);
+        if (visible) {
+          calmSettled = false;
+          ensureRaf();
+        }
       }, { threshold: 0.05 }).observe(canvas);
+    } else {
+      visible = true;
     }
+
+    document.addEventListener('aurelius:fx-mode-change', () => { calmSettled = false; });
+    document.addEventListener('aurelius:theme-change', () => { calmSettled = false; });
 
     function project(degLat, degLon, radius, cx, cy, curLon, curLat, fisheye) {
       const phi = degLat * Math.PI / 180;
@@ -441,11 +461,17 @@
     }
 
     function drawGlobe(ts, dt) {
-      if (!visible) return;
-      if (!w || !h) { resize(); if (!w || !h) return; }
+      if (!visible) return false;
+      if (!w || !h) { resize(); if (!w || !h) return false; }
       const light = isLightTheme();
       const calm = isCalmMode();
       const now = ts * 0.001;
+
+      if (calm && calmSettled && !dragging) {
+        const remLon = Math.abs((((targetLon - lon + Math.PI * 3) % (Math.PI * 2)) - Math.PI));
+        const remLat = Math.abs(targetLat - lat);
+        if (remLon < 0.002 && remLat < 0.002) return false;
+      }
 
       if (!dragging) {
         if (MARKETS[activeKey]?.autoSpin && !calm) {
@@ -608,6 +634,14 @@
         ctx.fillStyle = light ? '#151513' : '#ece5d5';
         ctx.fillText('BTC', bx, by - 8);
       }
+
+      if (calm && !dragging) {
+        const remLon = Math.abs((((targetLon - lon + Math.PI * 3) % (Math.PI * 2)) - Math.PI));
+        const remLat = Math.abs(targetLat - lat);
+        calmSettled = remLon < 0.002 && remLat < 0.002;
+        return !calmSettled;
+      }
+      return true;
     }
 
     animators.push(drawGlobe);
@@ -768,8 +802,8 @@
     ];
 
     function drawBoot(ts) {
-      if (!loadingView.classList.contains('show')) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (!loadingView.classList.contains('show')) return false;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const size = 128;
       if (canvas.width !== size * dpr) {
         canvas.width = size * dpr;
@@ -841,23 +875,35 @@
         ctx.fillStyle = light ? 'rgba(11,107,58,0.16)' : 'rgba(57,255,136,0.22)';
         ctx.fillRect(b, sy, size - b * 2, 2);
       }
+      return true;
     }
 
     animators.push(drawBoot);
   }
 
-  // ── 5. FISHEYE DOCK MAGNIFICATION ──────────────────────────────────────────
+  // ── 5. FISHEYE DOCK MAGNIFICATION (cached rects to prevent layout thrash) ──
   function setupFisheyeDock(containerSelector, itemSelector) {
     const bind = () => {
       const container = document.querySelector(containerSelector);
       if (!container) return;
+      let cachedItems = [];
+
+      const refreshCache = () => {
+        const items = container.querySelectorAll(itemSelector);
+        cachedItems = Array.from(items, item => {
+          const r = item.getBoundingClientRect();
+          return { el: item, cx: r.left + r.width / 2 };
+        });
+      };
+
+      container.addEventListener('pointerenter', refreshCache, { passive: true });
+      window.addEventListener('resize', () => { cachedItems = []; }, { passive: true });
 
       container.addEventListener('pointermove', (e) => {
         if (isCalmMode() || isCoarsePointer() || e.pointerType === 'touch') return;
-        const items = container.querySelectorAll(itemSelector);
-        items.forEach(item => {
-          const r = item.getBoundingClientRect();
-          const cx = r.left + r.width / 2;
+        if (!cachedItems.length) refreshCache();
+        for (let i = 0; i < cachedItems.length; i++) {
+          const { el: item, cx } = cachedItems[i];
           const dist = Math.abs(e.clientX - cx);
           const radius = 115;
           if (dist < radius) {
@@ -871,7 +917,7 @@
             item.style.transform = '';
             item.style.zIndex = '';
           }
-        });
+        }
       });
 
       container.addEventListener('pointerleave', () => {
@@ -879,6 +925,7 @@
           item.style.transform = '';
           item.style.zIndex = '';
         });
+        cachedItems = [];
       });
     };
     bind();
@@ -911,7 +958,6 @@
   // ── BOOT ALL FX ────────────────────────────────────────────────────────────
   function initAll() {
     initFxDial();
-    buildFisheyeMap();
     setupBgCanvas();
     setupMarketsGlobe();
     setupTerrainCanvas();

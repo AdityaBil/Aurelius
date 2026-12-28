@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import mimetypes
 import os
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+
+mimetypes.add_type("image/webp", ".webp")
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 os.environ.setdefault("OMP_NUM_THREADS", "1")
@@ -34,6 +38,7 @@ from aurelius_core.sentiment import (
     fetch_news_items,
     is_finbert_ready,
     load_finbert,
+    load_finbert_async,
     score_news_sentiment,
 )
 from aurelius_core.universe import infer_market_context, load_universe
@@ -79,7 +84,8 @@ def load_artifacts(*, load_nlp: bool = True) -> None:
         runtime_model_name = "heuristic_fallback"
 
     if load_nlp:
-        finbert_ok = load_finbert(base_dir=BASE_DIR)
+        # Warm FinBERT in background so server startup & health checks return immediately
+        load_finbert_async(BASE_DIR)
 
 
 load_artifacts(load_nlp=True)
@@ -188,25 +194,53 @@ def predict():
         if err or not symbol:
             return jsonify({"error": err or "invalid symbol"}), 400
 
-        hist = fetch_price_history(symbol, period="1y", min_rows=80)
-        if hist is None or len(hist.df) < 80:
-            return jsonify(
-                {
-                    "error": (
-                        f"Not enough historical trading data for {symbol} "
-                        "(need at least 80 daily bars). Verify the ticker symbol."
-                    )
-                }
-            ), 400
+        # Run price history, regional benchmarks (+ ^VIX), and news fetch concurrently
+        mkt_ctx = infer_market_context(symbol)
+        pool = ThreadPoolExecutor(max_workers=3)
+        try:
+            hist_fut = pool.submit(fetch_price_history, symbol, period="1y", min_rows=80)
+            bm_fut = pool.submit(
+                fetch_market_benchmarks,
+                benchmark_symbol=mkt_ctx["benchmark"],
+                fallback_benchmark=mkt_ctx["fallback_benchmark"],
+                period="1y",
+            )
+            news_fut = pool.submit(fetch_news_items, symbol)
 
-        df = hist.df
-        resolved_symbol = hist.symbol or symbol
-        mkt_ctx = infer_market_context(resolved_symbol)
-        spy_df, vix_df = fetch_market_benchmarks(
-            benchmark_symbol=mkt_ctx["benchmark"],
-            fallback_benchmark=mkt_ctx["fallback_benchmark"],
-            period="1y",
-        )
+            hist = hist_fut.result()
+            if hist is None or len(hist.df) < 80:
+                pool.shutdown(wait=False, cancel_futures=True)
+                return jsonify(
+                    {
+                        "error": (
+                            f"Not enough historical trading data for {symbol} "
+                            "(need at least 80 daily bars). Verify the ticker symbol."
+                        )
+                    }
+                ), 400
+
+            df = hist.df
+            resolved_symbol = hist.symbol or symbol
+            resolved_ctx = infer_market_context(resolved_symbol)
+            if (
+                resolved_ctx["benchmark"] != mkt_ctx["benchmark"]
+                or resolved_ctx["fallback_benchmark"] != mkt_ctx["fallback_benchmark"]
+            ):
+                spy_df, vix_df = fetch_market_benchmarks(
+                    benchmark_symbol=resolved_ctx["benchmark"],
+                    fallback_benchmark=resolved_ctx["fallback_benchmark"],
+                    period="1y",
+                )
+            else:
+                spy_df, vix_df = bm_fut.result()
+            mkt_ctx = resolved_ctx
+
+            if resolved_symbol != symbol:
+                news_items = fetch_news_items(resolved_symbol, short_name=hist.meta.get("short_name"))
+            else:
+                news_items = news_fut.result()
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
 
         df_feat = compute_features(
             df,
@@ -226,8 +260,7 @@ def predict():
                 }
             ), 400
 
-        # Fetch news & score FinBERT sentiment (gracefully degrades to 0.0 on failure)
-        news_items = fetch_news_items(resolved_symbol, short_name=hist.meta.get("short_name"))
+        # Score FinBERT sentiment (gracefully degrades to 0.0 on failure)
         sentiment_res = score_news_sentiment(news_items, base_dir=BASE_DIR)
 
         last_row = clean_feat.iloc[-1]
@@ -284,18 +317,25 @@ def predict():
         vol_ratio = float(last_row.get("Volume_Ratio", np.nan))
         vol_20 = float(last_row.get("vol_20", np.nan))
 
-        recent_rows = []
-        for _, row in df.tail(60).iterrows():
-            recent_rows.append(
-                {
-                    "Date": row["Date"].strftime("%Y-%m-%d"),
-                    "Open": round(float(row["Open"]), 4),
-                    "High": round(float(row["High"]), 4),
-                    "Low": round(float(row["Low"]), 4),
-                    "Close": round(float(row["Close"]), 4),
-                    "Volume": int(row["Volume"]),
-                }
+        tail_df = df.tail(60)
+        recent_rows = [
+            {
+                "Date": dt.strftime("%Y-%m-%d"),
+                "Open": round(float(o), 4),
+                "High": round(float(h), 4),
+                "Low": round(float(l), 4),
+                "Close": round(float(c), 4),
+                "Volume": int(v),
+            }
+            for dt, o, h, l, c, v in zip(
+                tail_df["Date"],
+                tail_df["Open"],
+                tail_df["High"],
+                tail_df["Low"],
+                tail_df["Close"],
+                tail_df["Volume"],
             )
+        ]
 
         holdout_metrics = (model_config.get("validation_metrics") or {}).get("holdout", {})
         regime_info = {

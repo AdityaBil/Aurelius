@@ -94,7 +94,7 @@
       coverRect = coverPage.getBoundingClientRect();
       if (!titleRect.width || !titleRect.height) return;
 
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       cw = Math.ceil(titleRect.width + PAD_X * 2);
       ch = Math.ceil(titleRect.height + PAD_Y * 2);
 
@@ -479,6 +479,12 @@
       }
     }
 
+    function refreshTitleRectOnly() {
+      titleRect = titleEl.getBoundingClientRect();
+      canvasOriginX = titleRect.left - PAD_X;
+      canvasOriginY = titleRect.top - PAD_Y;
+    }
+
     function isInsideHitBox(clientX, clientY) {
       if (!titleRect) return false;
       const padX = 56;
@@ -492,13 +498,14 @@
     }
 
     function handlePointerMove(e) {
-      if (prefersReducedMotion()) return;
-      if (metricsDirty || !titleRect) {
-        measureAndCacheText();
-        if (!titleRect) return;
-      }
+      if (prefersReducedMotion() || !fontsReady) return;
+      if (!titleRect) refreshTitleRectOnly();
       const inside = isInsideHitBox(e.clientX, e.clientY);
       if (inside) {
+        if (metricsDirty) {
+          measureAndCacheText();
+          if (!titleRect) return;
+        }
         const lx = e.clientX - canvasOriginX;
         const ly = e.clientY - canvasOriginY;
         if (!isHovering) {
@@ -527,12 +534,16 @@
     }
 
     function handleTouchStart(e) {
-      if (prefersReducedMotion()) return;
+      if (prefersReducedMotion() || !fontsReady) return;
       if (!e.touches || !e.touches.length) return;
-      if (metricsDirty || !titleRect) measureAndCacheText();
+      refreshTitleRectOnly();
       if (!titleRect) return;
       const t = e.touches[0];
       if (!isInsideHitBox(t.clientX, t.clientY)) return;
+      if (metricsDirty) {
+        measureAndCacheText();
+        if (!titleRect) return;
+      }
 
       const lx = t.clientX - canvasOriginX;
       const ly = t.clientY - canvasOriginY;
@@ -566,10 +577,10 @@
     coverPage.addEventListener('touchend', handlePointerLeave, { passive: true });
     window.addEventListener('resize', () => {
       metricsDirty = true;
-      if (fontsReady) measureAndCacheText();
+      titleRect = null;
     }, { passive: true });
     window.addEventListener('scroll', () => {
-      metricsDirty = true;
+      titleRect = null;
     }, { passive: true });
 
     // Reduced-motion / FX dial sync
@@ -585,19 +596,15 @@
       const io = new IntersectionObserver((entries) => {
         isCoverVisible = entries.some(en => en.isIntersecting);
         if (isCoverVisible) {
-          metricsDirty = true;
-          ensureLoop();
+          titleRect = null;
         }
       }, { threshold: 0.05 });
       io.observe(coverPage);
     }
 
+    // Defer heavy 8-canvas glyph rasterization until first hover/touch over .cover-title
     const startReady = () => {
       fontsReady = true;
-      // Slight delay lets coverInTitle settle before taking exact resting rect
-      setTimeout(() => {
-        measureAndCacheText();
-      }, 950);
     };
 
     if (document.fonts && document.fonts.ready) {

@@ -12,11 +12,29 @@ from urllib.parse import quote
 
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
 
 from aurelius_core.features import normalize_ohlcv_frame
 from aurelius_core.universe import get_universe_company_names, infer_market_context, resolve_bare_candidates
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9\^][A-Z0-9.\-\^=&]{0,14}$")
+
+_HTTP_TIMEOUT = (4, 8)  # (connect, read) seconds
+_THREAD_LOCAL = threading.local()
+_DEFAULT_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+
+
+def _get_http_session() -> requests.Session:
+    """Return a thread-local keep-alive requests.Session for connection pooling."""
+    session = getattr(_THREAD_LOCAL, "session", None)
+    if session is None:
+        session = requests.Session()
+        adapter = HTTPAdapter(pool_connections=8, pool_maxsize=8)
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
+        session.headers.update(_DEFAULT_HEADERS)
+        _THREAD_LOCAL.session = session
+    return session
 
 DEFAULT_WATCHLIST_SYMBOLS: list[str] = [
     "SPY",
@@ -222,12 +240,12 @@ def _fetch_yahoo_v8_chart(
     else:
         params["range"] = range_str
 
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
     ctx = infer_market_context(symbol)
+    session = _get_http_session()
     for host in ("query1.finance.yahoo.com", "query2.finance.yahoo.com"):
         try:
             url = f"https://{host}/v8/finance/chart/{quote(symbol, safe='')}"
-            resp = requests.get(url, params=params, headers=headers, timeout=15)
+            resp = session.get(url, params=params, timeout=_HTTP_TIMEOUT)
             resp.raise_for_status()
             payload = resp.json()
             result = (payload.get("chart", {}).get("result") or [None])[0]
@@ -487,42 +505,48 @@ def fetch_market_benchmarks(
     period: str = "1y",
     use_cache: bool = True,
 ) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
-    """Fetch regional benchmark + ^VIX cleanly, returning None on outage."""
-    bench_hist = fetch_price_history(
-        benchmark_symbol,
-        period=period,
-        min_rows=30,
-        use_cache=use_cache,
-        allow_zero_volume=True,
-    )
-    if bench_hist is None and fallback_benchmark and fallback_benchmark != benchmark_symbol:
-        bench_hist = fetch_price_history(
-            fallback_benchmark,
-            period=period,
-            min_rows=30,
-            use_cache=use_cache,
-            allow_zero_volume=True,
-        )
-    if bench_hist is None and benchmark_symbol != "SPY" and fallback_benchmark != "SPY":
-        bench_hist = fetch_price_history(
-            "SPY",
-            period=period,
-            min_rows=30,
-            use_cache=use_cache,
-            allow_zero_volume=True,
-        )
+    """Fetch regional benchmark + ^VIX concurrently, returning None on outage."""
 
-    vix_hist = fetch_price_history(
-        "^VIX",
-        period=period,
-        min_rows=30,
-        use_cache=use_cache,
-        allow_zero_volume=True,
-    )
-    return (
-        bench_hist.df if bench_hist is not None else None,
-        vix_hist.df if vix_hist is not None else None,
-    )
+    def _fetch_bench() -> pd.DataFrame | None:
+        bench_hist = fetch_price_history(
+            benchmark_symbol,
+            period=period,
+            min_rows=30,
+            use_cache=use_cache,
+            allow_zero_volume=True,
+        )
+        if bench_hist is None and fallback_benchmark and fallback_benchmark != benchmark_symbol:
+            bench_hist = fetch_price_history(
+                fallback_benchmark,
+                period=period,
+                min_rows=30,
+                use_cache=use_cache,
+                allow_zero_volume=True,
+            )
+        if bench_hist is None and benchmark_symbol != "SPY" and fallback_benchmark != "SPY":
+            bench_hist = fetch_price_history(
+                "SPY",
+                period=period,
+                min_rows=30,
+                use_cache=use_cache,
+                allow_zero_volume=True,
+            )
+        return bench_hist.df if bench_hist is not None else None
+
+    def _fetch_vix() -> pd.DataFrame | None:
+        vix_hist = fetch_price_history(
+            "^VIX",
+            period=period,
+            min_rows=30,
+            use_cache=use_cache,
+            allow_zero_volume=True,
+        )
+        return vix_hist.df if vix_hist is not None else None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        bench_fut = pool.submit(_fetch_bench)
+        vix_fut = pool.submit(_fetch_vix)
+        return bench_fut.result(), vix_fut.result()
 
 
 def fetch_watchlist_quotes(symbols: list[str] | None = None) -> list[dict[str, Any]]:

@@ -14,3 +14,15 @@ services:
       - path: /*
         name: Referrer-Policy
         value: strict-origin-when-cross-origin
+      - path: /*
+        name: Cache-Control
+        value: public, max-age=0, must-revalidate
+      - path: /css/*
+        name: Cache-Control
+        value: public, max-age=604800, stale-while-revalidate=2592000
+      - path: /js/*
+        name: Cache-Control
+        value: public, max-age=604800, stale-while-revalidate=2592000
+      - path: /images/*
+        name: Cache-Control
+        value: public, max-age=604800, stale-while-revalidate=2592000

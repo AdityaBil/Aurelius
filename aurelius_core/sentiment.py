@@ -7,6 +7,7 @@ import re
 import threading
 import unicodedata
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -14,11 +15,31 @@ from urllib.parse import quote_plus
 
 import numpy as np
 import requests
+from requests.adapters import HTTPAdapter
 
 from aurelius_core.market_data import KNOWN_COMPANY_NAMES, _TTLCache
 
 _NEWS_CACHE = _TTLCache(ttl_seconds=300, max_entries=256)
+_EMPTY_NEWS_CACHE = _TTLCache(ttl_seconds=60, max_entries=256)
+_NEWS_TIMEOUT = (3, 5)  # (connect, read) seconds
+_THREAD_LOCAL = threading.local()
+_DEFAULT_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 _FINBERT_LOCK = threading.Lock()
+_FINBERT_INIT_LOCK = threading.Lock()
+_FINBERT_THREAD_STARTED = False
+
+
+def _get_http_session() -> requests.Session:
+    """Return a thread-local keep-alive requests.Session for news fetches."""
+    session = getattr(_THREAD_LOCAL, "session", None)
+    if session is None:
+        session = requests.Session()
+        adapter = HTTPAdapter(pool_connections=4, pool_maxsize=4)
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
+        session.headers.update(_DEFAULT_HEADERS)
+        _THREAD_LOCAL.session = session
+    return session
 _FINBERT_STATE: dict[str, Any] = {
     "loaded": False,
     "ok": False,
@@ -133,8 +154,9 @@ def load_finbert(base_dir: str | None = None) -> bool:
 
             for src in candidates:
                 try:
-                    tok = AutoTokenizer.from_pretrained(src)
-                    mdl = AutoModelForSequenceClassification.from_pretrained(src)
+                    is_local = os.path.isdir(src)
+                    tok = AutoTokenizer.from_pretrained(src, local_files_only=is_local)
+                    mdl = AutoModelForSequenceClassification.from_pretrained(src, local_files_only=is_local)
                     mdl.eval()
 
                     id2label = getattr(mdl.config, "id2label", None) or {}
@@ -167,6 +189,22 @@ def load_finbert(base_dir: str | None = None) -> bool:
         return False
 
 
+def load_finbert_async(base_dir: str | None = None) -> None:
+    """Start warming FinBERT on a background daemon thread without blocking startup."""
+    global _FINBERT_THREAD_STARTED
+    if _FINBERT_STATE["loaded"]:
+        return
+    with _FINBERT_INIT_LOCK:
+        if _FINBERT_THREAD_STARTED or _FINBERT_STATE["loaded"]:
+            return
+        _FINBERT_THREAD_STARTED = True
+
+    def _worker() -> None:
+        load_finbert(base_dir=base_dir)
+
+    threading.Thread(target=_worker, name="finbert-loader", daemon=True).start()
+
+
 def is_finbert_ready() -> bool:
     return bool(_FINBERT_STATE["ok"])
 
@@ -178,19 +216,18 @@ def fetch_news_items(
     max_items: int = 12,
     use_cache: bool = True,
 ) -> list[dict[str, Any]]:
-    """Fetch deduplicated, relevance-filtered financial news items for a ticker."""
+    """Fetch deduplicated, relevance-filtered financial news items concurrently."""
     cache_key = f"news:{symbol}"
     if use_cache:
         cached = _NEWS_CACHE.get(cache_key)
         if cached is not None:
             return [dict(item) for item in cached[:max_items]]
+        if _EMPTY_NEWS_CACHE.get(cache_key) is not None:
+            return []
 
     company_clean = _clean_company_name(symbol, short_name)
     sym_stem = re.split(r"[.\-^=]", symbol)[0]
     now = datetime.now(timezone.utc)
-    collected: list[dict[str, Any]] = []
-    seen_keys: set[str] = set()
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
     # 1. Google News RSS with ticker + company disambiguation
     if sym_stem.isdigit() or len(sym_stem) <= 1:
@@ -201,86 +238,101 @@ def fetch_news_items(
         query = f"{sym_stem} stock"
 
     gl, ceid = _rss_locale_for_symbol(symbol)
-    try:
-        rss_url = (
-            "https://news.google.com/rss/search"
-            f"?q={quote_plus(query)}&hl=en-{gl}&gl={gl}&ceid={ceid}"
-        )
-        resp = requests.get(rss_url, headers=headers, timeout=10)
-        if resp.status_code == 200 and resp.text:
-            root = ET.fromstring(resp.text)
-            for item in root.findall(".//item")[:35]:
-                raw_title = (item.findtext("title") or "").strip()
-                source = (item.findtext("source") or "Google News").strip()
-                title = _strip_source_suffix(raw_title, source)
-                if not title or len(title) < 12:
-                    continue
-                if not _is_relevant_headline(title, symbol, company_clean, strict=True):
-                    continue
-                key = _normalize_title_key(title)
-                if key in seen_keys:
-                    continue
-                pub_dt = None
-                pub_str = item.findtext("pubDate") or ""
-                if pub_str:
-                    try:
-                        pub_dt = parsedate_to_datetime(pub_str)
-                    except Exception:
-                        pub_dt = None
-                age_h = _age_hours_from_dt(pub_dt, now)
-                if age_h > 24 * 14:  # skip articles older than 14 days
-                    continue
-                seen_keys.add(key)
-                collected.append(
-                    {
-                        "title": title,
-                        "source": source,
-                        "published_at": pub_dt.astimezone(timezone.utc).isoformat() if pub_dt else None,
-                        "age_hours": round(age_h, 1),
-                    }
-                )
-    except Exception as exc:
-        print(f"  [WARN] Google News RSS failed for {symbol}: {exc}")
 
-    # 2. Yahoo Finance v1 search news (relevance-filtered to avoid noisy market-wide cross-posts)
-    try:
-        resp = requests.get(
-            "https://query1.finance.yahoo.com/v1/finance/search",
-            params={"q": symbol, "newsCount": 12, "quotesCount": 1},
-            headers=headers,
-            timeout=10,
-        )
-        if resp.status_code == 200:
-            for item in (resp.json().get("news") or []):
-                title = (item.get("title") or "").strip()
-                if not title or len(title) < 12:
-                    continue
-                if not _is_relevant_headline(title, symbol, company_clean, strict=True):
-                    continue
-                key = _normalize_title_key(title)
-                if key in seen_keys:
-                    continue
-                ts = item.get("providerPublishTime")
-                pub_dt = datetime.fromtimestamp(ts, tz=timezone.utc) if ts else None
-                age_h = _age_hours_from_dt(pub_dt, now)
-                if age_h > 24 * 14:
-                    continue
-                seen_keys.add(key)
-                collected.append(
-                    {
-                        "title": title,
-                        "source": item.get("publisher") or "Yahoo Finance",
-                        "published_at": pub_dt.isoformat() if pub_dt else None,
-                        "age_hours": round(age_h, 1),
-                    }
-                )
-    except Exception as exc:
-        print(f"  [WARN] Yahoo Finance news search failed for {symbol}: {exc}")
+    def _fetch_google_rss() -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        try:
+            rss_url = (
+                "https://news.google.com/rss/search"
+                f"?q={quote_plus(query)}&hl=en-{gl}&gl={gl}&ceid={ceid}"
+            )
+            resp = _get_http_session().get(rss_url, timeout=_NEWS_TIMEOUT)
+            if resp.status_code == 200 and resp.text:
+                root = ET.fromstring(resp.text)
+                for item in root.findall(".//item")[:35]:
+                    raw_title = (item.findtext("title") or "").strip()
+                    source = (item.findtext("source") or "Google News").strip()
+                    title = _strip_source_suffix(raw_title, source)
+                    if not title or len(title) < 12:
+                        continue
+                    if not _is_relevant_headline(title, symbol, company_clean, strict=True):
+                        continue
+                    pub_dt = None
+                    pub_str = item.findtext("pubDate") or ""
+                    if pub_str:
+                        try:
+                            pub_dt = parsedate_to_datetime(pub_str)
+                        except Exception:
+                            pub_dt = None
+                    age_h = _age_hours_from_dt(pub_dt, now)
+                    if age_h > 24 * 14:  # skip articles older than 14 days
+                        continue
+                    items.append(
+                        {
+                            "title": title,
+                            "source": source,
+                            "published_at": pub_dt.astimezone(timezone.utc).isoformat() if pub_dt else None,
+                            "age_hours": round(age_h, 1),
+                        }
+                    )
+        except Exception as exc:
+            print(f"  [WARN] Google News RSS failed for {symbol}: {exc}")
+        return items
+
+    def _fetch_yahoo_search() -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        try:
+            resp = _get_http_session().get(
+                "https://query1.finance.yahoo.com/v1/finance/search",
+                params={"q": symbol, "newsCount": 12, "quotesCount": 1},
+                timeout=_NEWS_TIMEOUT,
+            )
+            if resp.status_code == 200:
+                for item in (resp.json().get("news") or []):
+                    title = (item.get("title") or "").strip()
+                    if not title or len(title) < 12:
+                        continue
+                    if not _is_relevant_headline(title, symbol, company_clean, strict=True):
+                        continue
+                    ts = item.get("providerPublishTime")
+                    pub_dt = datetime.fromtimestamp(ts, tz=timezone.utc) if ts else None
+                    age_h = _age_hours_from_dt(pub_dt, now)
+                    if age_h > 24 * 14:
+                        continue
+                    items.append(
+                        {
+                            "title": title,
+                            "source": item.get("publisher") or "Yahoo Finance",
+                            "published_at": pub_dt.isoformat() if pub_dt else None,
+                            "age_hours": round(age_h, 1),
+                        }
+                    )
+        except Exception as exc:
+            print(f"  [WARN] Yahoo Finance news search failed for {symbol}: {exc}")
+        return items
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        rss_fut = pool.submit(_fetch_google_rss)
+        yf_fut = pool.submit(_fetch_yahoo_search)
+        rss_items = rss_fut.result()
+        yf_items = yf_fut.result()
+
+    collected: list[dict[str, Any]] = []
+    seen_keys: set[str] = set()
+    for entry in rss_items + yf_items:
+        key = _normalize_title_key(entry["title"])
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        collected.append(entry)
 
     # Sort freshest first
     collected.sort(key=lambda x: x.get("age_hours", 48.0))
-    if use_cache and collected:
-        _NEWS_CACHE.set(cache_key, collected)
+    if use_cache:
+        if collected:
+            _NEWS_CACHE.set(cache_key, collected)
+        else:
+            _EMPTY_NEWS_CACHE.set(cache_key, True)
     return collected[:max_items]
 
 
@@ -410,3 +462,4 @@ def score_news_sentiment(
 
 def clear_sentiment_cache() -> None:
     _NEWS_CACHE.clear()
+    _EMPTY_NEWS_CACHE.clear()
