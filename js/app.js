@@ -896,7 +896,9 @@ function renderResults(data) {
   sec.classList.remove('is-visible');
   void sec.offsetWidth;
   sec.classList.add('is-visible');
-  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!document.documentElement.classList.contains('embed-mode')) {
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   const meta = data.asset_meta || {};
   currentCurrency = meta.currency || 'USD';
@@ -1652,4 +1654,33 @@ setupTopNav();
     themeToggle.addEventListener('click', toggleTheme);
   }
   setTheme(getStoredTheme(), false);
+})();
+
+// ── URL DEEP-LINKING (?symbol=) & COMPACT EMBED MODE (?embed=1) ──
+(function initUrlParams() {
+  const params = new URLSearchParams(window.location.search);
+  const isEmbed = params.get('embed') === '1';
+
+  if (isEmbed) {
+    document.documentElement.classList.add('embed-mode');
+    if (document.body) {
+      document.body.classList.add('embed-mode');
+    }
+  }
+
+  const rawSymbol = params.get('symbol');
+  if (!rawSymbol) return;
+
+  const cleanSymbol = rawSymbol.trim().toUpperCase();
+  if (!/^[A-Z0-9.\-^=]{1,16}$/.test(cleanSymbol)) return;
+
+  const input = document.getElementById('stockSymbol');
+  if (input) {
+    input.value = cleanSymbol;
+  }
+  hideSuggestions();
+
+  window.setTimeout(() => {
+    runPredict();
+  }, 0);
 })();

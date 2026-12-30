@@ -2127,3 +2127,129 @@ html[data-fx-mode="calm"] .news-scroller {
   .data-table tbody td, .data-table thead th { padding: 7px 8px; font-size: 10px; }
   .vol-spark-wrap { width: 26px; }
 }
+
+/* ── COMPACT EMBED MODE (?embed=1) — preserves Aurelius theme & ticker bar ── */
+.embed-mode #cover-page,
+.embed-mode .math-floats-layer,
+.embed-mode .ticker-bar,
+.embed-mode .topnav,
+.embed-mode .eq-overlay,
+.embed-mode .hero-eyebrow,
+.embed-mode .hero-h1,
+.embed-mode .hero-sub,
+.embed-mode .market-mini-visuals,
+.embed-mode .formula-row,
+.embed-mode .formula-explainer-card,
+.embed-mode .market-filter-row,
+.embed-mode .quick-chips,
+.embed-mode .hero-right,
+.embed-mode .section-divider,
+.embed-mode #engine-room-section,
+.embed-mode footer,
+.embed-mode .fx-dial-wrap {
+  display: none !important;
+}
+
+.embed-mode main {
+  padding-top: 0;
+}
+
+.embed-mode #app-hero {
+  min-height: 0;
+  padding: 12px 14px 8px;
+  gap: 0;
+  display: block;
+  z-index: 30;
+}
+
+.embed-mode .hero-left {
+  max-width: 100%;
+  width: 100%;
+}
+
+.embed-mode .search-container {
+  margin-bottom: 0;
+}
+
+.embed-mode .search-module {
+  flex-wrap: nowrap;
+  box-shadow: none;
+}
+
+.embed-mode .search-prefix {
+  padding: 0 10px;
+  font-size: 10px;
+}
+
+.embed-mode .search-input-wrap input {
+  height: 40px;
+  font-size: 14px;
+}
+
+.embed-mode .universe-toggle-btn {
+  padding: 0 10px;
+}
+
+.embed-mode .run-btn {
+  width: auto;
+  height: 40px;
+  padding: 0 14px;
+  font-size: 12px;
+  border-top: none;
+  border-left: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.embed-mode .error-panel {
+  margin: 8px 14px 4px;
+}
+
+.embed-mode #results-section {
+  padding: 8px 14px 20px;
+}
+
+.embed-mode .results-header {
+  padding-top: 6px;
+  margin-bottom: 12px;
+  gap: 8px;
+}
+
+.embed-mode .how-to-read-card {
+  display: none;
+}
+
+.embed-mode .summary-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.embed-mode .analytics-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.embed-mode .panel-body {
+  padding: 14px;
+}
+
+.embed-mode #loading-view {
+  padding: 18px 16px;
+}
+
+.embed-mode .boot-stage {
+  flex-direction: column;
+  text-align: center;
+  gap: 12px;
+}
+
+@media (max-width: 440px) {
+  .embed-mode .search-prefix {
+    display: none;
+  }
+  .embed-mode .universe-toggle-btn span {
+    display: none;
+  }
+  .embed-mode .run-btn {
+    padding: 0 12px;
+  }
+}
